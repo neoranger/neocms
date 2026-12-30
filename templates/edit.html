@@ -105,6 +105,22 @@
             text-decoration: underline;
         }
 
+        button.meta-link {
+            background: none;
+            border: none;
+            border-radius: 0;
+            padding: 0;
+            box-shadow: none;
+            font-family: inherit;
+            cursor: pointer;
+        }
+
+        button.meta-link:hover {
+            background: none;
+            box-shadow: none;
+            transform: none;
+        }
+
         /* Personalización de EasyMDE para el Tema Oscuro */
         .editor-toolbar {
             background: var(--bg-surface) !important;
@@ -229,6 +245,11 @@
                 <a href="{{ post.fediverse_url }}" class="meta-link" target="_blank" rel="noopener noreferrer">
                     <i class="fa-solid fa-globe"></i> Ver en el fediverso
                 </a>
+                {% if fediverse.instance and fediverse.access_token %}
+                    <button type="submit" form="fediverse-republish-form" class="meta-link" title="Volver a enviar esta entrada al fediverso como un estado nuevo">
+                        <i class="fa-solid fa-arrows-rotate"></i> Republicar en el fediverso
+                    </button>
+                {% endif %}
             {% endif %}
         </div>
 
@@ -240,7 +261,14 @@
         <input type="file" id="file-uploader" style="display: none;">
         <span id="upload-status" style="position: fixed; bottom: 20px; right: 20px; background: var(--bg-surface); backdrop-filter: blur(12px); border: 1px solid var(--border-color); color: var(--text-primary); padding: 8px 16px; border-radius: 30px; font-size: 0.85rem; font-weight: 600; display: none; box-shadow: var(--card-shadow); z-index: 1000;"></span>
 
-    </form>  
+    </form>
+
+    {% if post.fediverse_url and fediverse.instance and fediverse.access_token %}
+    <form id="fediverse-republish-form" action="{{ url_for('admin_fediverse_publish', slug=post.slug) }}" method="POST" onsubmit="return confirm('Esta entrada ya se publicó en el fediverso. ¿Querés volver a enviarla como un estado nuevo?');" hidden>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ url_for('edit_post', slug=post.slug) }}">
+    </form>
+    {% endif %}
 
     <script>
         // Inicializar EasyMDE

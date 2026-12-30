@@ -46,9 +46,19 @@
                         {% elif post.fediverse_skip %}
                             <span class="admin-badge"><i class="fa-solid fa-ban"></i> Omitida</span>
                         {% elif post.fediverse_url %}
-                            <a href="{{ post.fediverse_url }}" class="admin-inline-action" target="_blank" rel="noopener noreferrer">
-                                <i class="fa-solid fa-globe"></i> Publicada
-                            </a>
+                            <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 6px;">
+                                <a href="{{ post.fediverse_url }}" class="admin-inline-action" target="_blank" rel="noopener noreferrer">
+                                    <i class="fa-solid fa-globe"></i> Publicada
+                                </a>
+                                {% if fediverse.instance and fediverse.access_token %}
+                                    <form action="{{ url_for('admin_fediverse_publish', slug=post.slug) }}" method="POST" style="display: inline;" onsubmit="return confirm('Esta entrada ya se publicó en el fediverso. ¿Querés volver a enviarla como un estado nuevo?');">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="admin-inline-action" title="Volver a enviar esta entrada al fediverso como un estado nuevo">
+                                            <i class="fa-solid fa-arrows-rotate"></i> Republicar
+                                        </button>
+                                    </form>
+                                {% endif %}
+                            </div>
                         {% elif fediverse.instance and fediverse.access_token %}
                             <form action="{{ url_for('admin_fediverse_publish', slug=post.slug) }}" method="POST" style="display: inline;">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

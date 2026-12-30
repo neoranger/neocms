@@ -2,6 +2,12 @@
 
 Todas las cambios relevantes de NeoCMS se documentan en este archivo.
 
+## [Unreleased]
+
+### 🆕 Agregado
+
+- **Republicación manual en el Fediverso**: las entradas ya publicadas en el fediverso muestran el botón **Republicar** tanto en la lista de entradas (`/admin/posts`) como en el editor. Permite volver a enviar la entrada como un estado nuevo las veces que sea necesario, con confirmación previa y una clave de idempotencia única por envío. El enlace al estado guardado pasa a apuntar a la publicación más reciente.
+
 ## [v1.2] — 2026-11-10
 
 Esta versión agrega la barra de compartir en las entradas y la publicación automática en el Fediverso desde el panel de administración.

@@ -953,37 +953,41 @@ def admin_fediverse():
 @app.route('/admin/fediverse/publish/<slug>', methods=['POST'])
 @login_required
 def admin_fediverse_publish(slug):
-    """Publica manualmente una entrada ya publicada en el blog."""
+    """Publica o republica manualmente una entrada pública del blog."""
     slug = safe_slug(slug)
+    next_url = request.form.get('next', '')
+    if not next_url.startswith('/admin/') or next_url.startswith('//') or '\\' in next_url:
+        next_url = url_for('admin_posts')
     path = os.path.join(CONTENT_DIR, f"{slug}.md")
     if not os.path.exists(path):
         abort(404)
     post = frontmatter.load(path)
     if slug.startswith('draft_') or str(post.metadata.get('status', 'published')) == 'draft':
         flash('No se puede publicar un borrador en el fediverso. Publicá la entrada primero.', 'error')
-        return redirect(url_for('admin_posts'))
+        return redirect(next_url)
     cfg = get_fediverse_config()
     if not cfg.get('instance') or not cfg.get('access_token'):
         flash('Primero configurá la instancia y el token en la sección Fediverso.', 'error')
-        return redirect(url_for('admin_posts'))
-    if post.metadata.get('fediverse_url'):
-        flash('Esta entrada ya está publicada en el fediverso.', 'error')
-        return redirect(url_for('admin_posts'))
+        return redirect(next_url)
+    was_posted = bool(str(post.metadata.get('fediverse_url') or '').strip())
     try:
-        data = publish_to_fediverse(post.metadata, slug)
+        data = publish_to_fediverse(post.metadata, slug, allow_republish=True)
         post.metadata['fediverse_url'] = data.get('url', '')
         post.metadata['fediverse_instance'] = cfg.get('instance', '')
         post.metadata['fediverse_id'] = str(data.get('id', ''))
         post.metadata['fediverse_posted_at'] = datetime.now().isoformat(timespec='seconds')
         with open(path, 'wb') as f:
             frontmatter.dump(post, f)
-        flash('Entrada publicada en el fediverso.', 'success')
+        if was_posted:
+            flash('Entrada republicada en el fediverso.', 'success')
+        else:
+            flash('Entrada publicada en el fediverso.', 'success')
     except FediverseError as exc:
         flash(f'No se pudo publicar en el fediverso: {exc}', 'error')
     except Exception as exc:
         print(f'Error publicando manualmente en el fediverso: {exc}')
         flash('Ocurrió un error inesperado al publicar en el fediverso.', 'error')
-    return redirect(url_for('admin_posts'))
+    return redirect(next_url)
 
 
 @app.route('/admin/edit/<slug>', methods=['GET', 'POST'])
@@ -1078,9 +1082,10 @@ def edit_post(slug):
         return redirect(url_for('admin_posts'))
 
     post_data = {
-        "title": "", "content": "", "category": "", 
+        "title": "", "content": "", "category": "",
         "tags": "", "description": "", "date": datetime.now().strftime('%Y-%m-%d'),
-        "status": "published", "fediverse_skip": False, "fediverse_url": ""
+        "status": "published", "fediverse_skip": False, "fediverse_url": "",
+        "slug": slug or "",
     }
 
     if slug:
@@ -1097,9 +1102,10 @@ def edit_post(slug):
                 "status": "draft" if slug.startswith('draft_') else "published",
                 "fediverse_skip": bool(post.metadata.get('fediverse_skip')),
                 "fediverse_url": post.metadata.get('fediverse_url', ''),
+                "slug": slug,
             }
 
-    return render_template('edit.html', post=post_data)
+    return render_template('edit.html', post=post_data, fediverse=get_fediverse_config())
 
 @app.route('/admin/save', methods=['POST'])
 def save_post():
@@ -1777,12 +1783,17 @@ def build_fediverse_text(title, post_url, tags, max_chars=500, include_tags=True
     return text[:max_chars].strip()
 
 
-def publish_to_fediverse(post_metadata, slug):
-    """Publica una entrada como estado en la instancia configurada."""
+def publish_to_fediverse(post_metadata, slug, allow_republish=False):
+    """Publica una entrada como estado en la instancia configurada.
+
+    Con allow_republish=True permite enviarla de nuevo aunque ya tenga
+    fediverse_url (acción manual explícita) y genera una clave de idempotencia
+    nueva para que la instancia cree un estado nuevo en lugar de devolver el previo.
+    """
     cfg = get_fediverse_config()
     if not cfg.get('instance') or not cfg.get('access_token'):
         raise FediverseError('Falta configurar la instancia o el token de acceso.')
-    if str(post_metadata.get('fediverse_url') or '').strip():
+    if not allow_republish and str(post_metadata.get('fediverse_url') or '').strip():
         raise FediverseError('Esta entrada ya está publicada en el fediverso.')
 
     tags = post_metadata.get('tags') or []
@@ -1801,9 +1812,12 @@ def publish_to_fediverse(post_metadata, slug):
     if not text:
         raise FediverseError('El estado quedó vacío; revisá el título y el enlace.')
 
-    idempotency_key = hashlib.sha256(
-        f"{cfg['instance']}|{slug}|{post_metadata.get('date', '')}".encode('utf-8')
-    ).hexdigest()
+    if allow_republish:
+        idempotency_key = uuid.uuid4().hex
+    else:
+        idempotency_key = hashlib.sha256(
+            f"{cfg['instance']}|{slug}|{post_metadata.get('date', '')}".encode('utf-8')
+        ).hexdigest()
     resp = fediverse_request(
         cfg,
         'POST',
